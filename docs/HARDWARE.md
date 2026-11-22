@@ -4,7 +4,8 @@
 
 This document separates four kinds of information:
 
-- **Verified locally**: observed on the development machine during Phase 0 or Phase 1A.
+- **Verified locally or on target**: observed on the development machine during Phase 0/1A or on
+  the physical ESP32 during Phase 1B.
 - **Manufacturer/class specification**: published or commonly documented for the named part,
   but not yet verified on our board.
 - **Source-code-confirmed reference**: established by the existing GBA emulator source, but not
@@ -12,18 +13,20 @@ This document separates four kinds of information:
 - **Must measure**: unknown or board-dependent behavior that must be established with hardware
   tests before it is used in a design argument.
 
-No performance number in this document is a measured result for this project.
+CPU clock, CCOUNT, stack snapshot, and boot stability values in section 3.4 are measured on the
+physical target. No rendering, frame-time, or sustained-performance benchmark has been measured
+yet.
 
 ## 2. Target hardware
 
 | Item | Target | Status |
 | --- | --- | --- |
-| Module | ESP32-WROOM-32 | Specified, not physically inspected |
+| Module | ESP32-WROOM-32 | Chip identified as ESP32 rev v3.1; module marking not inspected |
 | MCU | Classic ESP32, Xtensa LX6, dual core | Manufacturer specification |
-| Target clock | 240 MHz | Target; actual configuration and stability must be verified |
+| Target clock | 240 MHz | Verified at runtime at 240 MHz; sustained-load stability pending |
 | SRAM | 520 KB nominal | Manufacturer specification; usable amount by region must be measured |
 | PSRAM | None | Constraint |
-| Flash | 4 MB nominal SPI flash | Module variant must be confirmed |
+| Flash | 4 MB nominal SPI flash | 4 MB detected and booted; flash JEDEC ID pending |
 | Display | 1.8-inch ST7735 TFT | Specified |
 | Display resolution | 160 x 128 | Specified; rotation and offsets must be confirmed |
 | Display format | RGB565 | Specified |
@@ -39,8 +42,8 @@ variant, header positions, backlight wiring, and power path still require inspec
 ### 3.1 CPU
 
 - Classic ESP32, dual-core Xtensa LX6.
-- Target clock 240 MHz. The ESP32 supports multiple CPU frequencies; the actual configured
-  frequency must be read back or measured.
+- Runtime CPU clock verified at 240 MHz by HAL readback and three CCOUNT measurements; see
+  section 3.4. Sustained stability under future renderer load remains to be measured.
 - Single-precision hardware floating point is part of the ESP32 design. Double-precision
   operations are expected to be software-assisted and must not be treated as cheap.
 - There is no general-purpose GPU. All rendering work is CPU work plus the display SPI link.
@@ -72,8 +75,10 @@ For planning purposes, treat the following as unverified starting points, not bu
 | External PSRAM | None | No expansion available |
 
 Phase 1A produced a linker map and a link-time memory baseline in
-[docs/MEMORY_BASELINE.md](MEMORY_BASELINE.md). The runtime memory-region report still requires
-hardware. Until that exists, no subsystem may assume a specific free-heap figure.
+[docs/MEMORY_BASELINE.md](MEMORY_BASELINE.md). Phase 1B produced a runtime stack-pointer snapshot
+and verified the linker stack bounds. A runtime free-memory region report and stack high-water
+measurement remain pending. Until those exist, no subsystem may assume a specific free-heap
+figure.
 
 ### 3.3 Flash reality
 
@@ -89,6 +94,61 @@ The module is specified with 4 MB of SPI flash. That capacity is shared by:
 The usable asset budget is therefore smaller than 4 MB and must be computed from the final
 partition layout. Flash reads have different costs depending on whether data is memory-mapped
 through the cache or read through an explicit flash API.
+
+### 3.4 Verified runtime baseline
+
+Measured on the physical ESP32 during Phase 1B with the Step 6B diagnostic firmware. The firmware
+was applied with an application-only update at offset `0x10000`.
+
+#### CPU clock
+
+| Measurement | Result |
+| --- | --- |
+| Requested CPU clock | 240 MHz |
+| HAL runtime CPU clock | 240 MHz |
+| Crystal clock | 40 MHz |
+| CCOUNT sample 0 | 24,001,127 cycles / 100,000 us = 240.1 MHz |
+| CCOUNT sample 1 | 24,000,123 cycles / 100,000 us = 240.0 MHz |
+| CCOUNT sample 2 | 24,000,057 cycles / 100,000 us = 240.0 MHz |
+
+The flash SPI interface remains 40 MHz DIO. It is a separate clock from the CPU clock.
+
+#### Stack observation
+
+| Item | Value |
+| --- | --- |
+| `_stack_start` | `0x3FFE0000` |
+| `_stack_end` | `0x3FFB07A0` |
+| Linker-reserved capacity | 194,656 bytes |
+| SP snapshot | `0x3FFDFF60` |
+| Snapshot depth | 160 bytes |
+| High-water usage | Not measured |
+
+The 194,656 bytes are linker-reserved stack capacity, not measured stack consumption. The
+160-byte value is an instantaneous stack-pointer snapshot from the diagnostic run, not a
+high-water mark. Worst-case stack usage for future display and renderer work remains unmeasured.
+
+#### Application-only update and boot stability
+
+- `espflash write-bin` wrote the 86,896-byte application image at `0x10000`.
+- Sector-rounded write/erase range: `0x10000-0x25FFF`.
+- The second-stage bootloader at `0x1000` and the partition table at `0x8000` were preserved.
+- NVS and `phy_init` were not written or erased.
+- No full-chip erase or eFuse operation was performed.
+- The boot log confirmed the factory application loaded from `0x10000`.
+- Approximately 32 heartbeat messages were observed over approximately 64 seconds, at the
+  expected approximately two-second cadence.
+- No panic, backtrace, watchdog reset, or unexpected reboot was observed after the final boot.
+
+#### Recovery backup
+
+| Item | Value |
+| --- | --- |
+| Path | `~/hardware-backups/E32_DEGENERATION/E32_DEGENERATION_esp32_rev3.1_2026-11-22.bin` |
+| Size | 4,194,304 bytes |
+| SHA-256 | `2c39346ca1bf4f5e737b484509238ea03ad4f18acdc4e226ed836f5cc0ffa095` |
+
+The application-only update did not modify the recovery backup.
 
 ## 4. Display
 
@@ -230,13 +290,10 @@ tearing behavior, and the renderer prototype. No strategy is selected as of Phas
 - The provisional display pin map is recorded in section 4.2. It is source-confirmed from the
   GBA reference but has not been independently verified against the E32 board headers or wiring.
   The backlight has no firmware GPIO assignment in the reference.
-- Flashing and diagnostics are expected over UART through a USB-to-serial bridge. The host has
-  kernel support loaded for CP210x, CH34x, and FTDI adapters. No adapter was connected during
-  initial Phase 0/1A work; a CP2102 bridge was detected during the final checkpoint audit but
-  was not accessed.
-- The host user is a member of the `dialout` group, which is the usual prerequisite for serial
-  device access on this Linux system. A CP2102 bridge was detected at the final checkpoint;
-  access and permissions must still be confirmed before Phase 1B.
+- Flashing and diagnostics are performed over UART through a CP2102 USB-to-serial bridge at
+  `/dev/ttyUSB0`. The host has kernel support for CP210x, CH34x, and FTDI adapters.
+- The host user is a member of the `dialout` group. Serial access through `/dev/ttyUSB0` has
+  been used successfully for application-only flashing and monitoring.
 - JTAG debugging is optional and not part of the primary workflow. The primary workflow will
   use the ESP32 serial bootloader.
 - Power stability, brownout behavior, and peak current during flash and radio activity matter.
@@ -262,10 +319,11 @@ timing dependencies to the project.
 
 ## 8. Required hardware measurements before design commitments
 
-1. Board and module identification, chip revision, MAC, and flash JEDEC ID.
-2. Confirmed flash size and partition layout.
-3. Actual CPU clock configuration and stability at the target frequency.
-4. Linker map and runtime report of usable memory regions, stacks, and static usage.
+1. Chip revision and MAC are verified; board/module marking and flash JEDEC ID remain pending.
+2. Flash size and partition layout are confirmed by boot; flash JEDEC ID remains pending.
+3. CPU clock is verified at 240 MHz; sustained stability under target workloads remains pending.
+4. Linker map and stack snapshot exist; runtime free-memory regions and stack high-water remain
+   pending.
 5. Maximum stable display SPI clock with the actual wiring.
 6. Display offset, rotation, color order, and byte order for the actual panel.
 7. Full-frame and partial-update transfer timings, with and without DMA if available.
@@ -273,8 +331,8 @@ timing dependencies to the project.
 9. Stack high-water marks under worst-case call paths.
 10. Thermal and power behavior during sustained rendering and flash access.
 
-Until these are recorded, the project will use conservative assumptions and explicit
-uncertainty rather than invented budgets.
+Until the remaining measurements are recorded, the project will use conservative assumptions and
+explicit uncertainty rather than invented budgets.
 
 ## 9. Remaining physical verification items
 

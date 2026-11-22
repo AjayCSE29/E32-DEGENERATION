@@ -241,6 +241,7 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-println",
+ "xtensa-lx",
 ]
 
 [[package]]
