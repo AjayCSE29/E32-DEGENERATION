@@ -151,8 +151,9 @@ espflash flash --monitor --chip esp32 \
   target/xtensa-esp32-none-elf/release/e32-degeneration
 ```
 
-No serial device was attached during Phase 1A. `espflash list-ports` reported no known ports,
-and no flash or monitor command was executed against hardware.
+No serial device was attached during initial Phase 1A setup. During the final checkpoint audit,
+`espflash list-ports` detected `/dev/ttyUSB0` as a CP2102 USB-UART bridge. No `board-info`,
+flash, or monitor command was executed against hardware.
 
 ## 8. Reproducibility notes
 

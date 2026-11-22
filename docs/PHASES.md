@@ -74,6 +74,8 @@ Pending hardware:
 - Items 4, 5, 7, 8, and 10.
 - Flashing, serial diagnostics, runtime memory probe, cycle-counter baseline, board identity,
   flash identity, and pin map.
+- A CP2102 USB-UART bridge was detected at the final checkpoint audit, but it was not accessed
+  and no attached board was identified.
 
 ### Exit criteria
 

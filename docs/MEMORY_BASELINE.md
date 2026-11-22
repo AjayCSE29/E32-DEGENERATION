@@ -175,8 +175,9 @@ Heap and allocator status:
 - DMA-capable memory placement for future display work
 - Runtime behavior of the UART diagnostic path
 
-These require hardware. No runtime allocator, memory benchmark suite, or display buffer strategy
-has been added in Phase 1A.
+These require hardware. A CP2102 USB-UART bridge was detected at the final checkpoint audit, but
+it was not accessed, so runtime measurement is still pending. No runtime allocator, memory
+benchmark suite, or display buffer strategy has been added in Phase 1A.
 
 ## 9. Reproduction commands
 

@@ -149,11 +149,12 @@ tearing behavior, and the renderer prototype. No strategy is selected as of Phas
 - Display connection is expected to be SPI with separate data/command and reset lines, plus a
   backlight control. Exact pins are board-dependent and not yet recorded.
 - Flashing and diagnostics are expected over UART through a USB-to-serial bridge. The host has
-  kernel support loaded for CP210x, CH34x, and FTDI adapters, but no adapter was connected
-  during Phase 0 or Phase 1A.
+  kernel support loaded for CP210x, CH34x, and FTDI adapters. No adapter was connected during
+  initial Phase 0/1A work; a CP2102 bridge was detected during the final checkpoint audit but
+  was not accessed.
 - The host user is a member of the `dialout` group, which is the usual prerequisite for serial
-  device access on this Linux system. Actual permissions must be confirmed with the device
-  attached.
+  device access on this Linux system. A CP2102 bridge was detected at the final checkpoint;
+  access and permissions must still be confirmed before Phase 1B.
 - JTAG debugging is optional and not part of the primary workflow. The primary workflow will
   use the ESP32 serial bootloader.
 - Power stability, brownout behavior, and peak current during flash and radio activity matter.

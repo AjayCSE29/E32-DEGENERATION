@@ -16,7 +16,8 @@ properly licensed assets.
   user-locally.
 - A minimal `no_std` ESP-HAL firmware compiles, links, and produces an offline image.
 - The linker map and link-time memory baseline are recorded.
-- No ESP32 board or serial adapter was connected; flashing and execution are unverified.
+- At the final checkpoint audit, a CP2102 USB-UART bridge appeared on `/dev/ttyUSB0`. It was
+  not accessed, identified, flashed, or monitored; hardware execution remains unverified.
 - No renderer, asset pipeline, game code, or display driver has been created.
 
 ## Target
@@ -56,8 +57,9 @@ Activate the Xtensa environment in each shell, then build:
 cargo build --release --locked
 ```
 
-The configured Cargo runner is `espflash flash --monitor --chip esp32`. Hardware flashing is
-intentionally pending until a board and serial adapter are available and verified.
+The configured Cargo runner is `espflash flash --monitor --chip esp32`. Hardware flashing
+remains intentionally pending until the detected bridge is confirmed to be connected to the
+target board and hardware testing is approved.
 
 ## Working principles
 
@@ -84,8 +86,9 @@ intentionally pending until a board and serial adapter are available and verifie
 
 Phase 1B: on-hardware boot and measurement baseline. Flash the Phase 1A image, confirm the UART
 banner and heartbeat, read board/chip/flash identity, verify the CPU clock, and collect runtime
-memory-region and stack measurements. This phase is hardware-blocked until a board and USB-UART
-adapter are available. See [docs/PHASES.md](docs/PHASES.md).
+memory-region and stack measurements. This phase remains hardware-blocked until the detected
+serial bridge is confirmed to be attached to the target board and hardware testing is approved.
+See [docs/PHASES.md](docs/PHASES.md).
 
 ## Legal and project independence
 

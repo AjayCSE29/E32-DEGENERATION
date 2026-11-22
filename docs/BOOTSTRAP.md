@@ -65,14 +65,15 @@ ESP32 PAC (`esp32` 0.41.0).
 | Linking | Complete | ELF produced with `xtensa-esp32-none-elf` target |
 | Linker map | Complete | `target/xtensa-esp32-none-elf/release/e32-degeneration.map` |
 | Offline image generation | Complete | `espflash save-image` succeeded |
-| Flashing | Not attempted | No serial device connected; no hardware claim |
-| Execution on hardware | Not verified | No board connected |
-| UART banner | Not observed on hardware | Requires board and serial adapter |
+| Flashing | Not attempted | No flash command run; CP2102 bridge detected but not accessed |
+| Execution on hardware | Not verified | No board identity or execution check performed |
+| UART banner | Not observed on hardware | Serial bridge present; monitor not opened |
 | Runtime memory probe | Not performed | Deferred to hardware phase |
 
 Checkpoint re-verification on 2026-11-22 repeated the release build, locked build, Clippy, map
-generation, and image generation successfully. Flashing and execution remain unverified because
-no hardware is connected.
+generation, and image generation successfully. The final audit detected `/dev/ttyUSB0` as a
+CP2102 USB-UART bridge. No `board-info`, flash, or monitor command was executed, so flashing and
+execution remain unverified.
 
 ## 6. Build artifacts
 
@@ -98,7 +99,7 @@ a custom partition table.
 
 ## 7. Hardware-dependent tests still pending
 
-1. Confirm a serial port appears and is accessible.
+1. Confirm the detected CP2102 bridge is attached to the target ESP32 and is accessible.
 2. Read board, chip revision, MAC, and flash JEDEC ID.
 3. Flash the image and confirm the boot banner.
 4. Confirm the two-second heartbeat remains stable.
