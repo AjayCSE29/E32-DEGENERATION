@@ -28,7 +28,7 @@ yet.
 | PSRAM | None | Constraint |
 | Flash | 4 MB nominal SPI flash | 4 MB detected and booted; flash JEDEC ID pending |
 | Display | 1.8-inch ST7735 TFT | Specified |
-| Display resolution | 160 x 128 | Specified; rotation and offsets must be confirmed |
+| Display resolution | 160 x 128 (WxH, landscape) | Specified; offsets and orientation must be confirmed |
 | Display format | RGB565 | Specified |
 | Audio | Excluded | Project constraint |
 
@@ -154,7 +154,7 @@ The application-only update did not modify the recovery backup.
 
 ### 4.1 Panel and controller
 
-The target is a 1.8-inch ST7735 TFT operated at 160 x 128 in RGB565.
+The target is a 1.8-inch ST7735 TFT operated at 160 x 128 (WxH, landscape) in RGB565.
 
 Important unknowns:
 
@@ -165,7 +165,7 @@ Important unknowns:
 - reset, chip-select, data/command, and backlight polarity
 - maximum reliable SPI clock for the specific module and wiring
 
-The ST7735 family has internal display RAM larger than the visible 128 x 160 area on many
+The ST7735 family has internal display RAM larger than the visible 160 x 128 area on many
 modules (commonly 132 x 162). Initialization must use the correct offsets for the actual panel.
 Do not assume that a driver written for one ST7735 module works unchanged on another.
 
@@ -225,6 +225,9 @@ Library evidence below refers to the installed copies under
 | Bit order | MSB-first | `Adafruit_SPITFT.cpp:552` |
 | SPI frequency | 32 MHz library default | `Adafruit_ST77xx.cpp:35`, `:123-132` |
 | Backlight control | No GPIO; 3.3 V or external transistor/PWM | `README.md:71` |
+
+The GBA reference and the E32 constrained port both use rotation 1
+(`MADCTL 0xA0`) for a 160 x 128 landscape frame.
 
 The initialization call sequence in the GBA project is:
 
