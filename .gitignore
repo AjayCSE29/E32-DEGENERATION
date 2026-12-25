@@ -1,2 +1,10 @@
 /target
 /*.bin
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

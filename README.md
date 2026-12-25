@@ -1,26 +1,46 @@
 # E32: DEGENERATION
 
-**Phase 1A: Rust Toolchain Bootstrap**
+> **Work in progress.** This project is under active development and is **not complete**.
+> Features, file formats, and documentation change without notice. The firmware builds and
+> links, but it has **not** been validated on physical hardware in this build: flashing,
+> display output, frame timing, and input behavior are unverified. Expect rough edges and
+> breaking changes.
 
-E32: DEGENERATION is an independent, from-scratch reengineering project that targets the
-visual and gameplay experience of a 3D mobile survival-horror game on an ESP32-WROOM-32
-microcontroller. It is not a conventional port and it is not an emulator. The intended result
-is a new, highly constrained real-time 3D experience built from original code and original or
-properly licensed assets.
+E32: DEGENERATION is an independent, from-scratch reimplementation of a 3D survival-horror
+experience, rebuilt to run on an **ESP32-WROOM-32** microcontroller with a 1.8" 160×128
+display and no audio. It is not a port of an existing binary and not an emulator. The engine,
+runtime, asset formats, and tooling are original code, written for bare-metal Rust.
+
+The goal is a small, atmospheric, real-time 3D experience that feels deliberate within severe
+hardware limits, rather than an attempt to imitate a large console game by brute force.
 
 ## Current status
 
-- Phase 0 reconnaissance is complete.
-- Phase 1A toolchain bootstrap is complete for build and link verification.
-- The Xtensa Rust 1.97.0.0 toolchain, `espup` 0.19.0, and `espflash` 4.7.0 are installed
-  user-locally.
-- A minimal `no_std` ESP-HAL firmware compiles, links, and produces an offline image.
-- The linker map and link-time memory baseline are recorded.
-- At the final checkpoint audit, a CP2102 USB-UART bridge appeared on `/dev/ttyUSB0`. It was
-  not accessed, identified, flashed, or monitored; hardware execution remains unverified.
-- No renderer, asset pipeline, game code, or display driver has been created.
+This is the "it runs the loop" stage, not a finished game.
 
-## Target
+**Working in this build**
+
+- A constrained, bare-metal ESP32-WROOM firmware image builds and links.
+- The runtime follows the host flow: splash → prologue → main menu → dialogue → flat-plane
+  gameplay → pause.
+- A bounded 160×128 RGB565 tile renderer draws the menu, portraits, an animated character
+  mesh, a procedural pistol, a checkerboard ground plane, and a follow camera.
+- Animation is baked offline at 12 fps for idle, turn, run, walking backward, aim, shoot, and
+  reload. Frames are pre-skinned, so the runtime never decodes a skeleton.
+- Assets are packed offline into `src/assets/port_pack.bin` by `tools/build_port_pack.py`;
+  the runtime does not parse host formats.
+- Input is the BOOT button plus an optional serial-keyboard adapter on the UART RX pad.
+- Release application image: **592,864 bytes**. Static DRAM: **17,368 bytes** (`.data` +
+  `.bss`). Linker-reserved main stack: **179,240 bytes**.
+
+**Not yet done / unverified**
+
+- Hardware flashing, display output, and runtime behavior on a real board.
+- Frame-time and memory measurements on target hardware.
+- Full mission logic, combat depth, and original-game parity (not a goal in itself).
+- Audio (excluded by design).
+
+## Target hardware
 
 | Item | Target |
 | --- | --- |
@@ -28,38 +48,110 @@ properly licensed assets.
 | Clock | 240 MHz target, subject to measurement |
 | Memory | 520 KB nominal SRAM, no PSRAM |
 | Flash | 4 MB nominal SPI flash |
-| Display | 1.8-inch ST7735 TFT, 160 x 128, RGB565 |
+| Display | 1.8-inch ST7735 TFT, 160×128, RGB565 |
 | Audio | Permanently excluded |
 | Firmware | Bare-metal Rust, `no_std`, minimal dependencies |
 
-The nominal figures above are manufacturer/class specifications, not measured guarantees. The
-actual usable memory, flash budget, clock stability, SPI bandwidth, and display behavior must
-be established on the real board. See [docs/HARDWARE.md](docs/HARDWARE.md) and
-[docs/ENVIRONMENT_AUDIT.md](docs/ENVIRONMENT_AUDIT.md).
+These are manufacturer/class specifications, not measured guarantees. Actual usable memory,
+flash budget, clock stability, SPI bandwidth, and display behavior must be established on the
+real board.
+
+## Quick start
+
+Building requires the Espressif Xtensa Rust toolchain (upstream stable Rust does not target
+classic ESP32) and `espflash`. See [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) for the pinned
+versions and setup.
+
+```bash
+# 1. Activate the Xtensa environment in this shell
+. "$HOME/.espressif/export-esp.sh"
+
+# 2. Build the firmware
+cargo build --release --locked
+
+# 3. Produce a raw application image
+espflash save-image --chip esp32 --flash-size 4mb \
+  target/xtensa-esp32-none-elf/release/e32-degeneration \
+  target/xtensa-esp32-none-elf/release/app-image
+```
+
+To flash a connected board and watch the serial log:
+
+```bash
+espflash flash --monitor --chip esp32 \
+  target/xtensa-esp32-none-elf/release/e32-degeneration
+```
+
+### Rebuilding the asset pack
+
+`src/assets/port_pack.bin` is committed so the firmware builds from a clean checkout. It is
+generated by `tools/build_port_pack.py`, which currently depends on a private host reference
+workspace plus Python and Pillow. Without that workspace you cannot regenerate it, but you do
+not need to: the committed pack is the runtime input.
+
+```bash
+python3 tools/build_port_pack.py
+```
+
+## Controls
+
+The BOOT button (`GPIO0`) confirms and advances screens. For gameplay, connect a serial
+terminal to the same 115200 baud UART used for logs and send:
+
+| Key | Action |
+|---|---|
+| `W` / `w` | forward (uppercase = run) |
+| `S` / `s` | backward (uppercase = faster) |
+| `A` / `D` | turn right / turn left |
+| `J` or `F` | shoot |
+| `R` | reload |
+| `K` | toggle aim |
+| `E` / Enter | interact / advance dialogue |
+| `P` / Esc | pause |
+| `Q` | back |
+
+A terminal does not report key release, so movement keys become short pulses and aim is a
+toggle in the serial adapter. The host reference project uses hold-to-aim.
+
+## Project layout
+
+```text
+src/
+  main.rs            Entry point, application state machine, wiring
+  display.rs         ST7735 SPI display driver
+  tile.rs            Bounded 160x128 RGB565 tile renderer with depth
+  texture.rs         Asset pack container and 4bpp indexed textures
+  anim.rs            Baked animation clip decoding
+  gameplay.rs        Flat-plane scene, follow camera, player, HUD
+  menu.rs            Title and main menu
+  dialogue.rs        Portraits and dialogue
+  text.rs            Baked text table
+  ui.rs              Shared frame and text drawing helpers
+  raw_sprite.rs      Raw RGBA4444 splash sprites
+  input.rs           BOOT button and serial-keyboard adapter
+  instrumentation.rs Frame and memory counters
+  math.rs            Standalone host-testable 3D math (not yet wired in)
+  assets/port_pack.bin  Prebuilt runtime asset pack
+tools/
+  build_port_pack.py   Offline asset pack builder
+docs/                  Design and engineering notes
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how these pieces fit together and how the
+rendering and asset pipelines work.
 
 ## Documentation
 
+- [ARCHITECTURE.md](ARCHITECTURE.md) - system design, modules, rendering and asset pipelines
+- [CONTRIBUTING.md](CONTRIBUTING.md) - how to build, test, and contribute
 - [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) - what is being built and why
 - [docs/HARDWARE.md](docs/HARDWARE.md) - target constraints, verified facts, and unknowns
 - [docs/PHASES.md](docs/PHASES.md) - phased plan and approval gates
 - [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) - non-negotiable project rules
 - [docs/ENVIRONMENT_AUDIT.md](docs/ENVIRONMENT_AUDIT.md) - environment findings
-- [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) - pinned toolchain, activation, build, and flash commands
+- [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) - pinned toolchain, activation, build, and flash
 - [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md) - minimal firmware design and verification status
 - [docs/MEMORY_BASELINE.md](docs/MEMORY_BASELINE.md) - link-time memory and image findings
-
-## Firmware build
-
-Activate the Xtensa environment in each shell, then build:
-
-```bash
-. "$HOME/.espressif/export-esp.sh"
-cargo build --release --locked
-```
-
-The configured Cargo runner is `espflash flash --monitor --chip esp32`. Hardware flashing
-remains intentionally pending until the detected bridge is confirmed to be connected to the
-target board and hardware testing is approved.
 
 ## Working principles
 
@@ -72,28 +164,31 @@ target board and hardware testing is approved.
 7. Use original code and original or licensed assets only.
 8. Do not claim a performance result that was not measured on hardware.
 
-## Explicit non-goals for the current phase
+## Roadmap
 
-- No 3D renderer implementation
-- No game mechanics implementation
+The next milestone is to validate the port on a physical ESP32-WROOM: confirm the display,
+tile transfer, scene orientation, texture decode, memory headroom, and frame timing. After
+that, extend gameplay beyond the static idle scene. See [docs/PHASES.md](docs/PHASES.md).
+
+## Non-goals for this port
+
+- No claim of original-game parity or complete mission logic
 - No audio code or audio assets
 - No imported game engine
 - No copyrighted game asset extraction
-- No premature multi-crate architecture
-- No unverified hardware or flashing claims
+- No unverified hardware performance claims
+- No claim that physical input mapping is recovered
 
-## Next milestone
+## License
 
-Phase 1B: on-hardware boot and measurement baseline. Flash the Phase 1A image, confirm the UART
-banner and heartbeat, read board/chip/flash identity, verify the CPU clock, and collect runtime
-memory-region and stack measurements. This phase remains hardware-blocked until the detected
-serial bridge is confirmed to be attached to the target board and hardware testing is approved.
-See [docs/PHASES.md](docs/PHASES.md).
+Source code is released under the [MIT License](LICENSE). The license covers the code in this
+repository; asset provenance is covered separately below.
 
 ## Legal and project independence
 
-This project is not affiliated with, endorsed by, or sponsored by the owners of the referenced
-game or its trademarks. The game name is used only to describe the intended experience. No
+This project is not affiliated with, endorsed by, or sponsored by the owners of any referenced
+game or its trademarks. Any game name is used only to describe the intended experience. No
 game code, textures, models, audio, or other copyrighted assets are included or downloaded.
 All implementation code and assets must be original, public domain, or used under a compatible
-license with recorded provenance.
+license with recorded provenance. Asset provenance must be audited before this project is
+presented as a finished or redistributable release.
